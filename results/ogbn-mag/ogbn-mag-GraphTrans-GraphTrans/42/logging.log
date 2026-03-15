@@ -1,0 +1,49 @@
+GPU Mem: [   18 27299  7979]
+Greedy select GPU, select GPU 0 with mem: 18
+[*] Run ID 42: seed=42, split_index=0
+    Starting now: 2026-03-15 15:48:59.208333
+[*] Loaded dataset 'ogbn-mag' from 'PyG-ogbn-mag':
+  HeteroData(
+  paper={
+    x=[736389, 128],
+    y=[736389],
+    train_mask=[736389],
+    val_mask=[736389],
+    test_mask=[736389],
+  },
+  author={ x=[1134649, 128] },
+  field_of_study={ x=[59965, 128] },
+  institution={ x=[8740, 128] },
+  (author, affiliated_with, institution)={
+    edge_index=[2, 1043998],
+    adj_t=[8740, 1134649, nnz=1043998],
+  },
+  (institution, rev_affiliated_with, author)={
+    edge_index=[2, 1043998],
+    adj_t=[1134649, 8740, nnz=1043998],
+  },
+  (author, writes, paper)={
+    edge_index=[2, 7145660],
+    adj_t=[736389, 1134649, nnz=7145660],
+  },
+  (paper, rev_writes, author)={
+    edge_index=[2, 7145660],
+    adj_t=[1134649, 736389, nnz=7145660],
+  },
+  (paper, cites, paper)={
+    edge_index=[2, 10792672],
+    adj_t=[736389, 736389, nnz=10792672],
+  },
+  (paper, has_topic, field_of_study)={
+    edge_index=[2, 7505078],
+    adj_t=[59965, 736389, nnz=7505078],
+  },
+  (field_of_study, rev_has_topic, paper)={
+    edge_index=[2, 7505078],
+    adj_t=[736389, 59965, nnz=7505078],
+  }
+)
+  num graphs: 1
+  avg num_nodes/graph: 1939743
+  num node features: {'paper': 128, 'author': 128, 'field_of_study': 128, 'institution': 128}
+  num edge features: {('author', 'affiliated_with', 'institution'): 0, ('institution', 'rev_affiliated_with', 'author'): 0, ('author', 'writes', 'paper'): 0, ('paper', 'rev_writes', 'author'): 0, ('paper', 'cites', 'paper'): 0, ('paper', 'has_topic', 'field_of_study'): 0, ('field_of_study', 'rev_has_topic', 'paper'): 0}

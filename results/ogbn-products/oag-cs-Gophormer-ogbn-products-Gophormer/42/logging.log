@@ -1,0 +1,509 @@
+GPU Mem: [  18 8243 8099]
+Greedy select GPU, select GPU 0 with mem: 18
+[*] Run ID 42: seed=42, split_index=0
+    Starting now: 2026-03-15 16:53:32.066866
+[*] Loaded dataset 'ogbn-products' from 'OGB':
+  HeteroData(
+  paper={
+    x=[2449029, 100],
+    y=[2449029],
+    train_mask=[2449029],
+    val_mask=[2449029],
+    test_mask=[2449029],
+  },
+  (paper, cites, paper)={ adj_t=[2449029, 2449029, nnz=123718152] }
+)
+  num graphs: 1
+  avg num_nodes/graph: 2449029
+  num node features: {'paper': 100}
+  num edge features: {('paper', 'cites', 'paper'): 0}
+GTModel(
+  (input_drop): Dropout(p=0.0, inplace=False)
+  (activation): GELU(approximate='none')
+  (encoder): FeatureEncoder(
+    (node_encoder): RawNodeEncoder(
+      (linear): Linear(in_features=100, out_features=256, bias=True)
+      (encoder): ModuleDict()
+    )
+  )
+  (pre_gt_dict): ModuleDict(
+    (paper): GeneralMultiLayer(
+      (Layer_0): GeneralLayer(
+        (layer): Linear(
+          (model): Linear(in_features=256, out_features=256, bias=True)
+        )
+        (post_layer): Sequential(
+          (0): Dropout(p=0.2, inplace=False)
+          (1): ReLU()
+        )
+      )
+    )
+  )
+  (virtual_nodes): ParameterDict(  (paper): Parameter containing: [torch.cuda.FloatTensor of size 2x256 (cuda:0)])
+  (convs): ModuleList(
+    (0-2): 3 x GTLayer(
+      (activation): GELU(approximate='none')
+      (skip_local): ParameterDict(  (paper): Parameter containing: [torch.cuda.FloatTensor of size 1 (cuda:0)])
+      (skip_global): ParameterDict(  (paper): Parameter containing: [torch.cuda.FloatTensor of size 1 (cuda:0)])
+      (attn): MultiheadAttention(
+        (out_proj): NonDynamicallyQuantizableLinear(in_features=256, out_features=256, bias=True)
+      )
+      (norm1_local): ModuleDict(
+        (paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+      )
+      (norm1_global): ModuleDict(
+        (paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+      )
+      (norm2_ffn): ModuleDict(
+        (paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+      )
+      (project): ModuleDict(
+        (paper): Linear(512, 256, bias=True)
+      )
+      (norm1_edge_local): ModuleDict(
+        (paper__cites__paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+      )
+      (norm1_edge_global): ModuleDict(
+        (paper__cites__paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+      )
+      (norm2_edge_ffn): ModuleDict()
+      (dropout_local): Dropout(p=0.2, inplace=False)
+      (dropout_global): Dropout(p=0.2, inplace=False)
+      (dropout_attn): Dropout(p=0.2, inplace=False)
+      (ff_linear1): Linear(in_features=256, out_features=512, bias=True)
+      (ff_linear2): Linear(in_features=512, out_features=256, bias=True)
+      (ff_dropout1): Dropout(p=0.2, inplace=False)
+      (ff_dropout2): Dropout(p=0.2, inplace=False)
+    )
+  )
+  (norms): ModuleList(
+    (0-2): 3 x ModuleDict(
+      (paper): LayerNorm((256,), eps=1e-05, elementwise_affine=True)
+    )
+  )
+  (post_gt): HeteroGNNNodeHead(
+    (layer_post_mp): MLP(
+      (model): Sequential(
+        (0): Linear(
+          (model): Linear(in_features=256, out_features=47, bias=True)
+        )
+      )
+    )
+  )
+)
+bn:
+  eps: 1e-05
+  mom: 0.1
+cfg_dest: config.yaml
+custom_metrics: []
+dataset:
+  augment_feature: []
+  augment_feature_dims: []
+  augment_feature_repr: original
+  augment_label: 
+  augment_label_dims: 0
+  cache_load: False
+  cache_save: False
+  dir: ./data
+  edge_dim: 128
+  edge_encoder: False
+  edge_encoder_bn: False
+  edge_encoder_name: none
+  edge_encoder_num_types: 0
+  edge_message_ratio: 0.8
+  edge_negative_sampling_ratio: 1.0
+  edge_train_mode: all
+  encoder: True
+  encoder_bn: True
+  encoder_dim: 128
+  encoder_name: db
+  format: OGB
+  infer_link_label: None
+  label_column: none
+  label_table: none
+  location: local
+  name: ogbn-products
+  node_encoder: True
+  node_encoder_bn: False
+  node_encoder_name: Raw
+  node_encoder_num_types: 0
+  rand_split: False
+  remove_feature: False
+  resample_disjoint: False
+  resample_negative: False
+  shuffle_split: True
+  slic_compactness: 10
+  split: [0.8, 0.1, 0.1]
+  split_dir: ./splits
+  split_index: 0
+  split_mode: standard
+  task: hetero_node
+  task_entity: paper
+  task_type: classification
+  to_undirected: False
+  transductive: True
+  transform: none
+  tu_simple: True
+device: cuda:0
+example_arg: example
+example_group:
+  example_arg: example
+gnn:
+  A_embed: True
+  K: 10
+  act: relu
+  agg: add
+  alpha: 0.1
+  attn_dropout: 0.0
+  attn_final_linear: False
+  attn_final_linear_bn: False
+  attn_heads: 1
+  batch_norm: False
+  batchnorm: False
+  clear_feature: True
+  dim_inner: 16
+  dropout: 0.2
+  flow: source_to_target
+  head: hetero_node
+  hops: 7
+  input_dropout: 0.0
+  jumping_knowledge: False
+  keep_edge: 0.5
+  l2norm: True
+  layer_norm: False
+  layer_type: generalconv
+  layers_mp: 2
+  layers_post_mp: 1
+  layers_pre_mp: 0
+  msg_direction: single
+  normalize_adj: False
+  output_l2_norm: False
+  residual: True
+  self_msg: concat
+  skip_every: 1
+  stage_type: stack
+  use_linear: False
+gpu_mem: False
+gt:
+  act: gelu
+  attn_dropout: 0.2
+  attn_heads: 8
+  attn_mask: kHop
+  batch_norm: False
+  dim_hidden: 256
+  dropout: 0.2
+  edge_weight: True
+  ffn: Single
+  full_graph: True
+  gamma: 1e-05
+  head: hetero_node
+  hops: 2
+  input_dropout: 0.0
+  jumping_knowledge: False
+  l2_norm: False
+  layer_norm: True
+  layer_type: TorchTransformer
+  layers: 3
+  layers_post_gt: 1
+  layers_pre_gt: 1
+  pna_degrees: []
+  residual: Fixed
+  virtual_nodes: 2
+mem:
+  inplace: False
+metric_agg: argmax
+metric_best: accuracy
+model:
+  edge_decoding: dot
+  graph_pooling: mean
+  loss_fun: cross_entropy
+  loss_fun_weight: []
+  match_upper: True
+  size_average: mean
+  thresh: 0.5
+  type: GTModel
+name_tag: ogbn-products-Gophormer
+num_threads: 24
+num_workers: 8
+optim:
+  base_lr: 0.001
+  batch_accumulation: 1
+  clip_grad_norm: True
+  clip_grad_norm_value: 1.0
+  lr_decay: 0.1
+  max_epoch: 100
+  min_lr: 0.0
+  momentum: 0.9
+  num_warmup_epochs: 5
+  optimizer: adamW
+  reduce_factor: 0.1
+  schedule_patience: 10
+  scheduler: cosine_with_warmup
+  steps: [30, 60, 90]
+  weight_decay: 1e-05
+out_dir: ./results/ogbn-products/oag-cs-Gophormer-ogbn-products-Gophormer
+posenc_ElstaticSE:
+  dim_pe: 16
+  enable: False
+  kernel:
+    times: []
+    times_func: range(10)
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_EquivStableLapPE:
+  eigen:
+    eigvec_norm: L2
+    laplacian_norm: sym
+    max_freqs: 10
+  enable: False
+  raw_norm_type: none
+posenc_HKdiagSE:
+  dim_pe: 16
+  enable: False
+  kernel:
+    times: []
+    times_func: 
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_ComplEx:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_DistMult:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_GNN:
+  act: relu
+  agg: mean
+  attn_dropout: 0.0
+  batch_norm: False
+  dim_pe: 16
+  dropout: 0.0
+  enable: False
+  input_dropout: 0.0
+  layer_norm: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  pre_layers: 0
+  raw_norm_type: none
+posenc_Hetero_Label:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_Metapath:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_Node2Vec:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_RWSE:
+  dim_pe: 16
+  enable: False
+  kernel:
+    times: []
+    times_func: 
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_SDAB:
+  dim_pe: 0
+  enable: False
+  enable_path: False
+  node_degrees_only: False
+  num_spatial_types: 0
+posenc_Hetero_SDPE:
+  dim_pe: 0
+  enable: False
+  num_spatial_types: 0
+posenc_Hetero_TransE:
+  dim_pe: 16
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_Hetero_kHopAB:
+  dim_pe: 0
+  enable: False
+  num_spatial_types: 0
+posenc_Hetero_kHopAug:
+  dim_pe: 0
+  enable: False
+  num_spatial_types: 0
+posenc_Homo_GNN:
+  act: relu
+  agg: mean
+  attn_dropout: 0.0
+  batch_norm: False
+  dim_pe: 16
+  dropout: 0.0
+  enable: False
+  input_dropout: 0.0
+  layer_norm: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  pre_layers: 0
+  raw_norm_type: none
+posenc_LapPE:
+  dim_pe: 16
+  eigen:
+    eigvec_norm: L2
+    laplacian_norm: sym
+    max_freqs: 10
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_RWSE:
+  dim_pe: 16
+  enable: False
+  kernel:
+    times: []
+    times_func: 
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  post_layers: 0
+  raw_norm_type: none
+posenc_SignNet:
+  dim_pe: 16
+  eigen:
+    eigvec_norm: L2
+    laplacian_norm: sym
+    max_freqs: 10
+  enable: False
+  layers: 3
+  model: none
+  n_heads: 4
+  pass_as_var: False
+  phi_hidden_dim: 64
+  phi_out_dim: 4
+  post_layers: 0
+  raw_norm_type: none
+pretrained:
+  dir: 
+  freeze_main: False
+  reset_prediction_head: True
+print: both
+round: 5
+run_dir: ./results/ogbn-products/oag-cs-Gophormer-ogbn-products-Gophormer/42
+run_id: 42
+run_multiple_splits: []
+seed: 42
+share:
+  dim_in:
+    paper: 100
+  dim_out: 47
+  num_splits: 3
+tensorboard_agg: True
+tensorboard_each_run: False
+train:
+  auto_resume: False
+  batch_size: 1024
+  ckpt_best: False
+  ckpt_clean: True
+  ckpt_period: 20
+  enable_ckpt: True
+  epoch_resume: -1
+  eval_period: 2
+  iter_per_epoch: 512
+  mode: custom
+  neighbor_sizes: [20, 15, 10]
+  neighbor_sizes_dict: 
+  node_per_graph: 32
+  num_parts: 10
+  persistent_workers: True
+  pin_memory: True
+  radius: extend
+  sample_node: False
+  sampler: hgt
+  skip_train_eval: False
+  tqdm: True
+  walk_length: 4
+val:
+  iter_per_epoch: 128
+  node_per_graph: 32
+  radius: extend
+  sample_node: False
+  sampler: hgt
+  tqdm: True
+view_emb: False
+wandb:
+  entity: junhonghust
+  name: 
+  project: h2gb
+  use: False
+Num parameters: 2085739
+Start from epoch 0
+train: {'epoch': 0, 'time_epoch': 18.93398, 'eta': 1874.46411, 'eta_hours': 0.52068, 'loss': 4.06262141, 'lr': 0.0, 'params': 2085739, 'time_iter': 0.0981, 'accuracy': 0.0189, 'f1': 0.0092, 'micro-f1': 0.0189}
+...computing epoch stats took: 0.10s
+val: {'epoch': 0, 'time_epoch': 1.6542, 'loss': 4.06346086, 'lr': 0, 'params': 2085739, 'time_iter': 0.04242, 'accuracy': 0.01762, 'f1': 0.00846, 'micro-f1': 0.01762}
+...computing epoch stats took: 0.02s
+test: {'epoch': 0, 'time_epoch': 2.71051, 'loss': 4.06711602, 'lr': 0, 'params': 2085739, 'time_iter': 0.02118, 'accuracy': 0.01846, 'f1': 0.00968, 'micro-f1': 0.01846}
+...computing epoch stats took: 0.05s
+> Epoch 0: took 23.7s (avg 23.7s) | Best so far: epoch 0	train_loss: 4.0626 train_accuracy: 0.0189	val_loss: 4.0635 val_accuracy: 0.0176	test_loss: 4.0671 test_accuracy: 0.0185
+train: {'epoch': 1, 'time_epoch': 19.34972, 'eta': 1875.90129, 'eta_hours': 0.52108, 'loss': 1.39530564, 'lr': 0.0002, 'params': 2085739, 'time_iter': 0.10026, 'accuracy': 0.6038, 'f1': 0.17278, 'micro-f1': 0.6038}
+...computing epoch stats took: 0.56s
+val: {'epoch': 1, 'time_epoch': 1.10641, 'loss': 1.04202007, 'lr': 0, 'params': 2085739, 'time_iter': 0.02837, 'accuracy': 0.7001, 'f1': 0.30439, 'micro-f1': 0.7001}
+...computing epoch stats took: 0.36s
+test: {'epoch': 1, 'time_epoch': 2.52404, 'loss': 1.79295616, 'lr': 0, 'params': 2085739, 'time_iter': 0.01972, 'accuracy': 0.56552, 'f1': 0.19676, 'micro-f1': 0.56552}
+...computing epoch stats took: 0.04s
+> Epoch 1: took 24.2s (avg 23.9s) | Best so far: epoch 1	train_loss: 1.3953 train_accuracy: 0.6038	val_loss: 1.0420 val_accuracy: 0.7001	test_loss: 1.7930 test_accuracy: 0.5655
+train: {'epoch': 2, 'time_epoch': 19.06874, 'eta': 1854.39566, 'eta_hours': 0.51511, 'loss': 0.98979214, 'lr': 0.0004, 'params': 2085739, 'time_iter': 0.0988, 'accuracy': 0.70841, 'f1': 0.25804, 'micro-f1': 0.70841}
+...computing epoch stats took: 0.11s
+train: {'epoch': 3, 'time_epoch': 18.54861, 'eta': 1821.62517, 'eta_hours': 0.50601, 'loss': 0.92371627, 'lr': 0.0006, 'params': 2085739, 'time_iter': 0.09611, 'accuracy': 0.72576, 'f1': 0.27415, 'micro-f1': 0.72576}
+val: {'epoch': 3, 'time_epoch': 0.91126, 'loss': 0.91125144, 'lr': 0, 'params': 2085739, 'time_iter': 0.02337, 'accuracy': 0.73179, 'f1': 0.35171, 'micro-f1': 0.73179}
+test: {'epoch': 3, 'time_epoch': 2.18461, 'loss': 1.73029885, 'lr': 0, 'params': 2085739, 'time_iter': 0.01707, 'accuracy': 0.58778, 'f1': 0.21555, 'micro-f1': 0.58778}
+> Epoch 3: took 22.2s (avg 22.3s) | Best so far: epoch 3	train_loss: 0.9237 train_accuracy: 0.7258	val_loss: 0.9113 val_accuracy: 0.7318	test_loss: 1.7303 test_accuracy: 0.5878
+train: {'epoch': 4, 'time_epoch': 18.21343, 'eta': 1788.17512, 'eta_hours': 0.49672, 'loss': 0.90009364, 'lr': 0.0008, 'params': 2085739, 'time_iter': 0.09437, 'accuracy': 0.73286, 'f1': 0.28191, 'micro-f1': 0.73286}
