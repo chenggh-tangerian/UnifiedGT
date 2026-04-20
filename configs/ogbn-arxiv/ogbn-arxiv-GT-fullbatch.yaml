@@ -1,0 +1,83 @@
+out_dir: ./results/ogbn-arxiv
+metric_best: accuracy
+seed: 42
+wandb:
+  use: False
+  project: h2gb
+dataset:
+  dir: ./data
+  format: OGB
+  name: ogbn-arxiv
+  task: node
+  task_type: classification
+  task_entity: none
+  transductive: True
+  node_encoder: True
+  node_encoder_name: Raw+GraphormerBias
+  node_encoder_bn: False
+  edge_encoder: False
+  edge_encoder_name: none
+  edge_encoder_bn: False
+  edge_encoder_num_types: 1
+posenc_GraphormerBias:
+  enable: True
+  node_degrees_only: True
+  num_spatial_types: 8
+  num_in_degrees: 300000
+  num_out_degrees: 300000
+graphormer:
+  num_heads: 8
+  input_dropout: 0.0
+  use_graph_token: False
+num_threads: 24
+num_workers: 4
+train:
+  mode: custom
+  sampler: full_batch
+  neighbor_sizes: [20, 15]
+  iter_per_epoch: 0
+  batch_size: 64000
+  eval_period: 100000
+  ckpt_period: 5
+  tqdm: True
+  persistent_workers: True
+  pin_memory: True
+val:
+  sampler: full_batch
+  iter_per_epoch: 128
+  tqdm: True
+model:
+  type: GTModel
+  loss_fun: cross_entropy
+  edge_decoding: dot
+  graph_pooling: mean
+gt:
+  head: inductive_node
+  layer_type: SparseNodeTransformer
+  layers_pre_gt: 1
+  layers: 4
+  layers_post_gt: 1
+  attn_heads: 8
+  dim_hidden: 128
+  dropout: 0.1
+  attn_dropout: 0.1
+  batch_norm: False
+  layer_norm: True
+  act: gelu
+  attn_mask: Edge
+  hops: 2
+  residual: Fixed
+  ffn: Single
+  edge_weight: False
+  virtual_nodes: 0
+gnn:
+  dropout: 0.1
+optim:
+  batch_accumulation: 1
+  clip_grad_norm: True
+  optimizer: adamW
+  weight_decay: 1e-5
+  base_lr: 0.001
+  max_epoch: 500
+  scheduler: cosine_with_warmup
+  num_warmup_epochs: 5

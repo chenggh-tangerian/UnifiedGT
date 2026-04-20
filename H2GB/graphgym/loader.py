@@ -69,6 +69,8 @@ def load_pyg(name, dataset_dir):
         dataset = PPI(dataset_dir)
     elif name == 'QM7b':
         dataset = QM7b(dataset_dir)
+    elif name == 'Reddit':
+        dataset = Reddit(dataset_dir)
     else:
         raise ValueError('{} not support'.format(name))
 
