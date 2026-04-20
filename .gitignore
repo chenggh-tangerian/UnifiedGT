@@ -1,8 +1,8 @@
 .vscode/
 .dist/
+.data/
+.results/*
 preview_readme.py
 preview.html
 croissant.py
-
-.data/
-.data1/
+__pycache__/
