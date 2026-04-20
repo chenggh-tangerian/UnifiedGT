@@ -54,7 +54,19 @@ def setup_standard_split(dataset):
             mask = getattr(dataset.data, split_name, None)
             # Check if the train/val/test split mask is available
             if mask is None:
-                raise ValueError(f"Missing '{split_name}' for standard split")
+                # Try to retrieve OGB standard splits if masks are missing
+                try:
+                    split_idx = dataset.get_idx_split()
+                    name = split_name.split('_')[0]
+                    # OGB uses 'valid' instead of 'val'
+                    name = 'valid' if name == 'val' else name
+                    
+                    indices = split_idx[name]
+                    mask = index_to_mask(indices, size=dataset.data.y.shape[0])
+                    set_dataset_attr(dataset, split_name, mask, len(mask))
+                    continue
+                except Exception:
+                    raise ValueError(f"Missing '{split_name}' for standard split")
 
             # Pick a specific split if multiple splits are available
             if mask.dim() == 2:

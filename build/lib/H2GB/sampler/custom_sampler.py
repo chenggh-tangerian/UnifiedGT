@@ -13,7 +13,7 @@ from torch_geometric.transforms import BaseTransform
 from torch_geometric.utils import (to_torch_sparse_tensor, mask_to_index, sort_edge_index)
 from H2GB.graphgym.config import cfg
 from H2GB.graphgym.register import register_sampler
-from torch_geometric.loader import (NeighborLoader, GraphSAINTRandomWalkSampler, HGTLoader, 
+from torch_geometric.loader import (NeighborLoader, GraphSAINTRandomWalkSampler, HGTLoader, # 针对模型？ 
                                     RandomNodeLoader, LinkNeighborLoader)
 from multiprocessing import Pool
 
@@ -61,6 +61,9 @@ def convert_batch(batch):
     for node_type, y in batch.y_dict.items():
         batch[node_type].y = y.to(torch.long) 
     return batch
+
+# 用于GraphSAGE和RGCN的邻居采样器，支持异构图和同构图，输出格式为Data或HeteroData
+# 输出的batch.x_dict和batch.y_dict已经转换为float和long类型
 @register_sampler('hetero_neighbor')
 def get_NeighborLoader(dataset, batch_size, shuffle=True, split='train'):
     data = dataset[0]
@@ -87,6 +90,8 @@ def get_NeighborLoader(dataset, batch_size, shuffle=True, split='train'):
     
     return loader_train
 
+# 用于LINKX的邻居采样器，支持异构图和同构图，输出格式为Data，
+# 输出的batch.x和batch.y已经转换为float和long类型
 class AdjRowLoader():
     def __init__(self, data, idx, num_parts=100, full_epoch=False):
         """
@@ -172,6 +177,7 @@ class AdjRowLoader():
         if not self.full_epoch:
             self.k = float('inf')
         return tg_data
+
 @register_sampler('linkx')
 def get_LINKXLoader(dataset, batch_size, shuffle=True, split='train'):
     data = dataset[0]

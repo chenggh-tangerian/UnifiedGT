@@ -3,7 +3,7 @@ from typing import Callable
 import torch
 from torch_geometric.data import HeteroData
 import torch_geometric.transforms as T
-from torch_geometric.datasets import (PPI, Amazon, Coauthor, KarateClub,
+from torch_geometric.datasets import (PPI, Amazon, AmazonProducts, Coauthor, KarateClub,
                                       MNISTSuperpixels, Planetoid, QM7b,
                                       TUDataset)
 from torch_geometric.loader import (ClusterLoader, DataLoader,
@@ -42,7 +42,9 @@ def load_pyg(name, dataset_dir):
 
     """
     dataset_dir = '{}/{}'.format(dataset_dir, name)
-    if name in ['Cora', 'CiteSeer', 'PubMed']:
+    if name == 'AmazonProducts':
+        dataset = AmazonProducts(root=dataset_dir)
+    elif name in ['Cora', 'CiteSeer', 'PubMed']:
         dataset = Planetoid(dataset_dir, name)
     elif name[:3] == 'TU_':
         # TU_IMDB doesn't have node features
@@ -238,7 +240,7 @@ def set_dataset_info(dataset):
             elif y.numel() == y.size(0) and torch.is_floating_point(y):
                 cfg.share.dim_out = torch.unique(y).numel()
             else:
-                cfg.share.dim_out = y.size[-1]
+                cfg.share.dim_out = y.size(-1)
         else:
             if isinstance(dataset.data, HeteroData):
                 task = cfg.dataset.task_entity

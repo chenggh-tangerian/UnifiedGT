@@ -22,6 +22,7 @@ from H2GB.utils import cfg_to_dict, flatten_dict, make_wandb_name
 from H2GB.utils import (new_optimizer_config, new_scheduler_config)
 from H2GB.timer import runtime_stats_cuda, is_performance_stats_enabled, enable_runtime_stats, disable_runtime_stats
 
+# 用于检查模型参数的梯度是否正常，特别是SAN的attn_bias参数
 def check_grad(model):
     for name, param in model.named_parameters():
         if 'attn_bias' in name:
@@ -66,6 +67,9 @@ def check_grad(model):
 #                             dataset_name=cfg.dataset.name)
 #         time_start = time.time()
 
+# 改进后的train_epoch
+# 增加了对采样时间、数据传输时间、前向传播时间、损失计算时间、反向传播时间的统计
+# 并且在遇到特定的RuntimeError时能够跳过该batch继续训练
 def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_accumulation):
     pbar = tqdm(total=len(loader), disable=not cfg.train.tqdm)
     pbar.set_description(f'Train epoch')
