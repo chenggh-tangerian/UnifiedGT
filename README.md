@@ -33,7 +33,7 @@ The ℋ²GB encompasses 9 diverse real-world datasets across 5 domains. Its data
 ## ⚙️ Environment Setup
 You can create a conda environment to easily run the code. For example, we can create a virtual environment named `H2GB`:
 ```
-conda create -n H2GB python=3.9 -y
+conda create -n H2GB python=3.10 -y
 conda activate H2GB
 ```
 Install the required packages using the following commands:

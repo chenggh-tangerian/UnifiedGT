@@ -1,7 +1,8 @@
 .vscode/
 .dist/
 .data/
-.results/*
+/data/
+/results/
 preview_readme.py
 preview.html
 croissant.py

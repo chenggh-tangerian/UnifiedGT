@@ -4,6 +4,7 @@ README.md
 setup.py
 H2GB/__init__.py
 H2GB/agg_runs.py
+H2GB/calcHomoHomophily.py
 H2GB/calcHomophily.py
 H2GB/finetuning.py
 H2GB/logger.py
@@ -36,6 +37,7 @@ H2GB/datasets/oag_dataset.py
 H2GB/datasets/pdns_dataset.py
 H2GB/datasets/pokec_dataset.py
 H2GB/datasets/rcdd_dataset.py
+H2GB/datasets/temp.py
 H2GB/datasets/utils.py
 H2GB/encoder/__init__.py
 H2GB/encoder/composed_encoders.py
@@ -135,6 +137,7 @@ H2GB/layer/graphormer_layer.py
 H2GB/layer/gt_layer.py
 H2GB/layer/gt_layer_debug.py
 H2GB/layer/hgt_layer.py
+H2GB/layer/polyformer_layer.py
 H2GB/loader/__init__.py
 H2GB/loader/encoding_generator.py
 H2GB/loader/master_loader.py
@@ -166,6 +169,7 @@ H2GB/network/mixhop_model.py
 H2GB/network/mlp_model.py
 H2GB/network/model.py
 H2GB/network/nagphormer_model.py
+H2GB/network/polyformer_model.py
 H2GB/network/sgc_model.py
 H2GB/network/shgn_model.py
 H2GB/network/utils.py
