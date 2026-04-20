@@ -35,7 +35,7 @@ cfg_dir="configs"
 # configured in configs/ogbn-products/oag-cs-Gophormer.yaml, then exit.
 RUN_QUICK_START="${RUN_QUICK_START:-1}"
 if [[ "$RUN_QUICK_START" == "1" ]]; then
-    python -m H2GB.main --cfg configs/ogbn-products/oag-cs-Gophormer.yaml --repeat 1 name_tag ogbn-products-Gophormer wandb.use False
+    python -m H2GB.main --cfg configs/ogbn-products/ogbn-products-Gophormer.yaml --repeat 1 name_tag ogbn-products-Gophormer wandb.use False
     exit $?
 fi
 
