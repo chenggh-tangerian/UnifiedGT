@@ -19,7 +19,9 @@ def is_performance_stats_enabled():
     global performance_stats_enabled
     return performance_stats_enabled
 
-
+# 这个类用于记录CUDA相关的运行时统计信息，包括不同阶段的时间统计，
+# 并且可以在训练过程中调用start_region和end_region来记录特定区域的时间，
+# 最后通过report_stats来输出统计结果。
 class RuntimeStatisticsCUDA:
     # _instance = None
 
@@ -89,6 +91,15 @@ class RuntimeStatisticsCUDA:
         self.cuda_timer_lists = dict()
         self.cuda_timer_start = dict()
         self.cuda_timer_end = dict()
+
+    def append_epoch_time_ms(self, region_name, total_ms):
+        if not runtime_statistics_enabled:
+            return
+        if region_name not in self.cuda_times:
+            self.cuda_times[region_name] = []
+        # Skip the first epoch to match CUDA-event statistics behavior.
+        if self.epoch_counter > 1:
+            self.cuda_times[region_name].append(total_ms)
 
     def report_stats(self, display_keys=None):
         rows = []
@@ -196,7 +207,7 @@ def report_runtime_stats(logger=None):
     #    runtime_statistics.report_stats()
     if is_performance_stats_enabled() and runtime_stats_cuda is not None:
         string_output = runtime_stats_cuda.report_stats(
-            {'total': 'Total', 'data_transfer': 'Data Transfer', 'sampling': 'Sampling + Slicing', 'train': 'Train'})
+            {'total': 'Total', 'data_transfer': 'Data Transfer', 'data_transfer_wall': 'Data Transfer (Wall)', 'sampling': 'Sampling + Slicing', 'train': 'Train'})
         if logger is not None:
             logger(('performance_breakdown_stats', string_output))
 

@@ -40,7 +40,7 @@ def custom_set_out_dir(cfg, cfg_fname, name_tag, gpu_index=-1):
         cfg_fname (string): Filename for the yaml format configuration file
         name_tag (string): Additional name tag to identify this execution of the
             configuration file, specified in :obj:`cfg.name_tag`
-    """
+    """# 这个函数是用来设置输出目录的，输出目录的命名规则是：cfg文件名 + name_tag + gpu_index（如果gpu_index不为-1的话）。这个函数会修改cfg.out_dir的值，使得每次运行的时候输出目录都不一样，方便区分不同的实验结果。
     run_name = os.path.splitext(os.path.basename(cfg_fname))[0]
     run_name += f"-{name_tag}" if name_tag else ""
     if gpu_index != -1:

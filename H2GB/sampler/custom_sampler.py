@@ -4,13 +4,14 @@ import time, copy, random
 import os.path as osp
 import numpy as np
 import torch
+import torch.distributed as dist
 from torch import Tensor
 from torch.utils.data import DataLoader, TensorDataset
 from torch_sparse import SparseTensor
 
 from torch_geometric.data import (Data, HeteroData)
 from torch_geometric.transforms import BaseTransform
-from torch_geometric.utils import (to_torch_sparse_tensor, mask_to_index, sort_edge_index)
+from torch_geometric.utils import (to_torch_sparse_tensor, mask_to_index, index_to_mask, sort_edge_index)
 from H2GB.graphgym.config import cfg
 from H2GB.graphgym.register import register_sampler
 from torch_geometric.loader import (NeighborLoader, GraphSAINTRandomWalkSampler, HGTLoader, 
@@ -55,6 +56,22 @@ class LoaderWrapper:
     def set_step(self, n_step):
         self.step = n_step
 
+def _shard_mask_for_rank(mask, split='train'):
+    # 分布式下仅切分训练种子节点；评估应使用完整 val/test 掩码。
+    if split != 'train':
+        return mask
+    if not (dist.is_available() and dist.is_initialized()):
+        return mask
+    world_size = dist.get_world_size()
+    rank = dist.get_rank()
+    if world_size <= 1:
+        return mask
+    # mask是一个布尔张量，表示哪些节点属于当前split。
+    # 我们需要将这个mask按照rank进行切分，每个rank只处理其中的一部分。
+    idx = mask_to_index(mask)
+    idx = idx[rank::world_size]
+    return index_to_mask(idx, size=mask.shape[0])
+
 def convert_batch(batch):
     for node_type, x in batch.x_dict.items():
         batch[node_type].x = x.to(torch.float) 
@@ -92,13 +109,16 @@ def get_NeighborLoader(dataset, batch_size, shuffle=True, split='train'):
     data = dataset[0]
     sample_sizes = {key: cfg.train.neighbor_sizes for key in data.edge_types}
     
+    split_mask = dataset.data[cfg.dataset.task_entity][split + '_mask']
+    split_mask = _shard_mask_for_rank(split_mask, split)
+
     start = time.time()
     loader_train = \
         LoaderWrapper( \
             NeighborLoader(
                 data,
                 num_neighbors=sample_sizes,
-                input_nodes=(cfg.dataset.task_entity, dataset.data[cfg.dataset.task_entity][split + '_mask']),
+                input_nodes=(cfg.dataset.task_entity, split_mask),
                 batch_size=batch_size,
                 shuffle=shuffle,
                 num_workers=cfg.num_workers,
@@ -325,11 +345,14 @@ def get_HGTloader(dataset, batch_size, shuffle=True, split='train'):
     else:
         sample_sizes = {key: cfg.train.neighbor_sizes for key in dataset.data.node_types}
     
+    split_mask = dataset.data[cfg.dataset.task_entity][split + '_mask']
+    split_mask = _shard_mask_for_rank(split_mask, split)
+
     loader_train = \
         LoaderWrapper( \
             HGTLoader(dataset[0],
                     num_samples=sample_sizes,
-                    input_nodes=(cfg.dataset.task_entity, dataset.data[cfg.dataset.task_entity][split + '_mask']),
+                    input_nodes=(cfg.dataset.task_entity, split_mask),
                     # Use a batch size for sampling training nodes of input type
                     batch_size=batch_size, shuffle=shuffle,
                     num_workers=cfg.num_workers,

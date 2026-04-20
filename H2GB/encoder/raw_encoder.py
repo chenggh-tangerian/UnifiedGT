@@ -89,33 +89,35 @@ class RawNodeEncoder(torch.nn.Module):
     def __init__(self, dim_emb, dataset):
         super().__init__()
         self.dim_in = cfg.share.dim_in
-        self.metadata = dataset[0].metadata()
         data = dataset[0]
+        self.is_hetero = isinstance(data, HeteroData)
         # pecfg           = cfg.posenc_Hetero_Raw
         # self.layers     = pecfg.layers
         # self.dropout    = pecfg.dropout
         # self.act        = pecfg.act
         
-        if not isinstance(dim_emb, dict):
-            dim_emb = {node_type: dim_emb for node_type in self.dim_in}
-        
-        self.linear = nn.ModuleDict()
-        for node_type in self.metadata[0]:
-            if hasattr(data[node_type], 'x'):
-                self.linear = nn.Linear(self.dim_in[node_type], dim_emb[node_type])
-            # self.linear[node_type] = GeneralMultiLayer('linear', 
-            #                  self.pre_layers, self.dim_in[node_type], dim_emb[node_type],
-            #                  dim_inner=dim_emb[node_type], final_act=True,
-            #                  has_bn=self.batch_norm, has_ln=self.layer_norm,
-            #                  dropout=self.dropout, act=self.act)
+        if self.is_hetero:
+            self.metadata = data.metadata()
+            if not isinstance(dim_emb, dict):
+                dim_emb = {node_type: dim_emb for node_type in self.dim_in}
 
-        self.encoder = nn.ModuleDict(
-            {
-                node_type: nn.Embedding(data[node_type].num_nodes, dim_emb[node_type])
-                for node_type in data.node_types
-                if not hasattr(data[node_type], 'x')
-            }
-        )
+            self.linear = nn.ModuleDict()
+            for node_type in self.metadata[0]:
+                if hasattr(data[node_type], 'x'):
+                    self.linear = nn.Linear(self.dim_in[node_type], dim_emb[node_type])
+
+            self.encoder = nn.ModuleDict(
+                {
+                    node_type: nn.Embedding(data[node_type].num_nodes, dim_emb[node_type])
+                    for node_type in data.node_types
+                    if not hasattr(data[node_type], 'x')
+                }
+            )
+        else:
+            if isinstance(dim_emb, dict):
+                dim_emb = next(iter(dim_emb.values()))
+            self.linear = nn.Linear(self.dim_in, dim_emb)
+            self.encoder = nn.ModuleDict()
         
     def forward(self, batch):
         if isinstance(batch, HeteroData):
@@ -150,15 +152,22 @@ class RawEdgeEncoder(torch.nn.Module):
     def __init__(self, dim_emb, dataset):
         super().__init__()
         self.dim_in = cfg.share.dim_in
-        self.metadata = dataset[0].metadata()
-        
-        if not isinstance(dim_emb, dict):
-            dim_emb = {edge_type: dim_emb for edge_type in self.dim_in}
-        
-        self.linear = nn.ModuleDict()
-        for edge_type in self.metadata[1]:
-            edge_type = '__'.join(edge_type)
-            self.linear = nn.Linear(self.dim_in[edge_type], dim_emb[edge_type])
+        data = dataset[0]
+        self.is_hetero = isinstance(data, HeteroData)
+
+        if self.is_hetero:
+            self.metadata = data.metadata()
+            if not isinstance(dim_emb, dict):
+                dim_emb = {edge_type: dim_emb for edge_type in self.dim_in}
+
+            self.linear = nn.ModuleDict()
+            for edge_type in self.metadata[1]:
+                edge_type = '__'.join(edge_type)
+                self.linear = nn.Linear(self.dim_in[edge_type], dim_emb[edge_type])
+        else:
+            if isinstance(dim_emb, dict):
+                dim_emb = next(iter(dim_emb.values()))
+            self.linear = nn.Linear(self.dim_in, dim_emb)
     
     def forward(self, batch):
         # print(batch)

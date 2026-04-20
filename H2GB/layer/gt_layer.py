@@ -242,17 +242,29 @@ class GTLayer(nn.Module):
     def forward(self, batch):
         # x_dict, edge_index_dict = batch.x_dict, batch.edge_index_dict
         has_edge_attr = False
-        if isinstance(batch, HeteroData):
+        is_hetero = isinstance(batch, HeteroData)
+        num_edge_features = batch.num_edge_features
+        if isinstance(num_edge_features, dict):
+            edge_feat_total = sum(num_edge_features.values())
+        else:
+            edge_feat_total = num_edge_features
+        if is_hetero:
             h_dict, edge_index_dict = batch.collect('x'), batch.collect('edge_index')
-            if sum(batch.num_edge_features.values()):
+            if edge_feat_total:
                 edge_attr_dict = batch.collect('edge_attr')
                 has_edge_attr = True
         else:
             h_dict = {'node_type': batch.x}
             edge_index_dict = {('node_type', 'edge_type', 'node_type'): batch.edge_index}
-            if sum(batch.num_edge_features.values()):
+            if edge_feat_total:
                 edge_attr_dict = {('node_type', 'edge_type', 'node_type'): batch.edge_attr}
                 has_edge_attr = True
+        node_types = list(h_dict.keys())
+        edge_types = list(edge_index_dict.keys())
+        if is_hetero:
+            num_nodes_dict = batch.num_nodes_dict
+        else:
+            num_nodes_dict = {'node_type': batch.num_nodes}
         h_in_dict = h_dict#.copy()
         if has_edge_attr:
             edge_attr_in_dict = edge_attr_dict.copy()
@@ -268,7 +280,7 @@ class GTLayer(nn.Module):
             if self.layer_norm or self.batch_norm:
                 h_dict = {
                     node_type: self.norm1_local[node_type](h_dict[node_type]) 
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
 
             # if self.local_gnn_with_edge_attr:
@@ -341,12 +353,12 @@ class GTLayer(nn.Module):
             if self.layer_norm or self.batch_norm:
                 h_dict = {
                     node_type: self.norm1_global[node_type](h_dict[node_type])
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
                 if has_edge_attr:
                     edge_attr_dict = {
                         edge_type: self.norm1_edge_global["__".join(edge_type)](edge_attr_dict[edge_type])
-                        for edge_type in batch.edge_types
+                        for edge_type in edge_types
                     }
             
 
@@ -354,11 +366,17 @@ class GTLayer(nn.Module):
             if self.global_model_type == 'TorchTransformer':
                 D = self.dim_h
 
-                homo_data = batch.to_homogeneous()
+                homo_data = batch.to_homogeneous() if is_hetero else batch
                 h = homo_data.x
                 edge_index = homo_data.edge_index
-                node_type_tensor = homo_data.node_type
-                edge_type_tensor = homo_data.edge_type
+                if is_hetero:
+                    node_type_tensor = homo_data.node_type
+                    edge_type_tensor = homo_data.edge_type
+                else:
+                    node_type_tensor = torch.zeros(homo_data.x.shape[0], dtype=torch.long,
+                                                   device=homo_data.x.device)
+                    edge_type_tensor = torch.zeros(homo_data.edge_index.shape[1], dtype=torch.long,
+                                                   device=homo_data.edge_index.device)
                 if hasattr(batch, 'batch'): # With batch dimension
                     h_dense, key_padding_mask = to_dense_batch(h, batch.batch)
                     q = h_dense
@@ -413,21 +431,27 @@ class GTLayer(nn.Module):
 
                     # attn_weights = A.detach().cpu()
                     h = h.view(1, -1, D)
-                    for idx, node_type in enumerate(batch.node_types):
+                    for idx, node_type in enumerate(node_types):
                         out_type = h[:, node_type_tensor == idx, :]
                         h_attn_dict_list[node_type].append(out_type.squeeze())
 
             elif self.global_model_type == 'NodeTransformer':
                 # st = time.time()
                 H, D = self.num_heads, self.dim_h // self.num_heads
-                homo_data = batch.to_homogeneous()
+                homo_data = batch.to_homogeneous() if is_hetero else batch
                 edge_index = homo_data.edge_index
-                node_type_tensor = homo_data.node_type
-                edge_type_tensor = homo_data.edge_type
+                if is_hetero:
+                    node_type_tensor = homo_data.node_type
+                    edge_type_tensor = homo_data.edge_type
+                else:
+                    node_type_tensor = torch.zeros(homo_data.x.shape[0], dtype=torch.long,
+                                                   device=homo_data.x.device)
+                    edge_type_tensor = torch.zeros(homo_data.edge_index.shape[1], dtype=torch.long,
+                                                   device=homo_data.edge_index.device)
                 q = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 k = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 v = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     mask = node_type_tensor==idx
                     q[mask] = self.q_lin[node_type](h_dict[node_type])
                     k[mask] = self.k_lin[node_type](h_dict[node_type])
@@ -490,7 +514,7 @@ class GTLayer(nn.Module):
                     out = out.masked_fill(output_mask == 0, 0)
                 out = out.transpose(1,2).contiguous().view(1, -1, H * D)
 
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     out_type = self.o_lin[node_type](out[:, node_type_tensor == idx, :])
                     h_attn_dict_list[node_type].append(out_type.squeeze())
 
@@ -570,14 +594,20 @@ class GTLayer(nn.Module):
                 # Test if Signed attention is beneficial
                 # st = time.time()
                 H, D = self.num_heads, self.dim_h // self.num_heads
-                homo_data = batch.to_homogeneous()
+                homo_data = batch.to_homogeneous() if is_hetero else batch
                 edge_index = homo_data.edge_index
-                node_type_tensor = homo_data.node_type
-                edge_type_tensor = homo_data.edge_type
+                if is_hetero:
+                    node_type_tensor = homo_data.node_type
+                    edge_type_tensor = homo_data.edge_type
+                else:
+                    node_type_tensor = torch.zeros(homo_data.x.shape[0], dtype=torch.long,
+                                                   device=homo_data.x.device)
+                    edge_type_tensor = torch.zeros(homo_data.edge_index.shape[1], dtype=torch.long,
+                                                   device=homo_data.edge_index.device)
                 q = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 k = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 v = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     mask = node_type_tensor==idx
                     q[mask] = self.q_lin[node_type](h_dict[node_type])
                     k[mask] = self.k_lin[node_type](h_dict[node_type])
@@ -677,21 +707,25 @@ class GTLayer(nn.Module):
 
                 out = out.transpose(0,1).contiguous().view(-1, H * D)
 
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     out_type = self.o_lin[node_type](out[node_type_tensor == idx, :])
                     h_attn_dict_list[node_type].append(out_type.squeeze())
 
             elif self.global_model_type == 'SparseNodeTransformer_Test':
                 # st = time.time()
                 H, D = self.num_heads, self.dim_h // self.num_heads
-                homo_data = batch.to_homogeneous()
+                homo_data = batch.to_homogeneous() if is_hetero else batch
                 edge_index = homo_data.edge_index
-                node_type_tensor = homo_data.node_type
+                if is_hetero:
+                    node_type_tensor = homo_data.node_type
+                else:
+                    node_type_tensor = torch.zeros(homo_data.x.shape[0], dtype=torch.long,
+                                                   device=homo_data.x.device)
                 # edge_type_tensor = homo_data.edge_type
                 q = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 k = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
                 v = torch.empty((homo_data.x.shape[0], self.dim_h), device=homo_data.x.device)
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     mask = node_type_tensor==idx
                     q[mask] = self.q_lin[node_type](h_dict[node_type])
                     k[mask] = self.k_lin[node_type](h_dict[node_type])
@@ -1031,13 +1065,17 @@ class GTLayer(nn.Module):
                 runtime_stats_cuda.end_region("attention")
 
             elif self.global_model_type == 'PolyFormer':
-                homo_data = batch.to_homogeneous()
+                homo_data = batch.to_homogeneous() if is_hetero else batch
                 edge_index = homo_data.edge_index
-                node_type_tensor = homo_data.node_type
+                if is_hetero:
+                    node_type_tensor = homo_data.node_type
+                else:
+                    node_type_tensor = torch.zeros(homo_data.x.shape[0], dtype=torch.long,
+                                                   device=homo_data.x.device)
 
                 out = self.attn(homo_data.x)
                 
-                for idx, node_type in enumerate(batch.num_nodes_dict.keys()):
+                for idx, node_type in enumerate(num_nodes_dict.keys()):
                     out_type = out[node_type_tensor == idx, :]
                     h_attn_dict_list[node_type].append(out_type.squeeze())
 
@@ -1050,22 +1088,22 @@ class GTLayer(nn.Module):
             if cfg.gt.residual == 'Fixed':
                 h_attn_dict = {
                     node_type: h_attn_dict[node_type] + h_in_dict[node_type]
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
 
                 if has_edge_attr:
                     edge_attr_dict = {
                         edge_type: edge_attr_dict[edge_type] + edge_attr_in_dict[edge_type]
-                        for edge_type in batch.edge_types
+                        for edge_type in edge_types
                     }
             elif cfg.gt.residual == 'Learn':
                 alpha_dict = {
-                    node_type: self.skip_global[node_type].sigmoid() for node_type in batch.node_types
+                    node_type: self.skip_global[node_type].sigmoid() for node_type in node_types
                 }
                 h_attn_dict = {
                     node_type: alpha_dict[node_type] * h_attn_dict[node_type] + \
                         (1 - alpha_dict[node_type]) * h_in_dict[node_type]
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
             elif cfg.gt.residual != 'none':
                 raise ValueError(
@@ -1087,12 +1125,12 @@ class GTLayer(nn.Module):
             
             # Concat output
             h_out_dict_list = {
-                node_type: h_out_dict_list[node_type] + [h_attn_dict[node_type]] for node_type in batch.node_types
+                node_type: h_out_dict_list[node_type] + [h_attn_dict[node_type]] for node_type in node_types
             }
 
         # Combine local / global information
         h_dict = {
-            node_type: sum(h_out_dict_list[node_type]) for node_type in batch.node_types
+            node_type: sum(h_out_dict_list[node_type]) for node_type in node_types
         }
         # h_dict = {
         #     node_type: self.project[node_type](torch.cat(h_out_dict_list[node_type], dim=-1)) for node_type in batch.node_types
@@ -1103,23 +1141,23 @@ class GTLayer(nn.Module):
             if self.layer_norm or self.batch_norm:
                 h_dict = {
                     node_type: self.norm2_ffn[node_type](h_dict[node_type])
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
             
             if cfg.gt.ffn == 'Type':
                 h_dict = {
                     node_type: h_dict[node_type] + self._ff_block_type(h_dict[node_type], node_type)
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
                 if has_edge_attr:
                     edge_attr_dict = {
                         edge_type: edge_attr_dict[edge_type] + self._ff_block_edge_type(edge_attr_dict[edge_type], edge_type)
-                        for edge_type in batch.edge_types
+                        for edge_type in edge_types
                     }
             elif cfg.gt.ffn == 'Single':
                 h_dict = {
                     node_type: h_dict[node_type] + self._ff_block(h_dict[node_type])
-                    for node_type in batch.node_types
+                    for node_type in node_types
                 }
             else:
                 raise ValueError(
@@ -1136,7 +1174,7 @@ class GTLayer(nn.Module):
         if cfg.gt.residual == 'Concat':
             h_dict = {
                 node_type: torch.cat((h_in_dict[node_type], h_dict[node_type]), dim=1)
-                for node_type in batch.node_types
+                for node_type in node_types
             }
 
         runtime_stats_cuda.end_region("gt-layer")

@@ -101,3 +101,9 @@ def set_cfg_gt(cfg):
     # cfg.gt.bigbird.block_size = 3
 
     # cfg.gt.bigbird.layer_norm_eps = 1e-6
+
+    # GraphormerBias encoder options.
+    cfg.graphormer = CN()
+    cfg.graphormer.num_heads = 8
+    cfg.graphormer.input_dropout = 0.0
+    cfg.graphormer.use_graph_token = True

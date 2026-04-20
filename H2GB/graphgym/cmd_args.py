@@ -21,6 +21,10 @@ def parse_args() -> argparse.Namespace:
                         type=int,
                         default=-1,
                         help='The index of gpu to run the experiment (0-N), default=-1, randomly select one.')
+    parser.add_argument('--local_rank',
+                        type=int,
+                        default=-1,
+                        help='Local rank for torchrun distributed launch.')
     parser.add_argument('opts',
                         default=None,
                         nargs=argparse.REMAINDER,

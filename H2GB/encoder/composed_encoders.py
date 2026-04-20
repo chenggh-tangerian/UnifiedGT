@@ -9,6 +9,7 @@ from H2GB.encoder.hetero_raw_encoder import (HeteroRawNodeEncoder, HeteroRawEdge
 from H2GB.encoder.voc_superpixels_encoder import VOCNodeEncoder
 
 from H2GB.encoder.laplace_pos_encoder import LapPENodeEncoder
+from H2GB.encoder.graphormer_encoder import GraphormerEncoder
 from H2GB.encoder.homo_gnn_encoder import HomoGNNEncoder
 from H2GB.encoder.hetero_gnn_encoder import HeteroGNNEncoder
 from H2GB.encoder.hetero_label_encoder import HeteroLabelNodeEncoder
@@ -177,4 +178,31 @@ for ds_enc_name, ds_enc_cls in ds_encs.items():
         f"{ds_enc_name}+Hetero_Label+Hetero_Node2Vec",
         concat_node_encoders([ds_enc_cls, HeteroLabelNodeEncoder, Node2VecNodeEncoder],
                              ['Hetero_Label', 'Hetero_Node2Vec'])
+    )
+
+
+def sequential_node_encoders(encoder_classes):
+    class SequentialNodeEncoder(torch.nn.Module):
+        enc1_cls = None
+        enc2_cls = None
+
+        def __init__(self, dim_emb, data):
+            super().__init__()
+            self.encoder1 = self.enc1_cls(dim_emb, data)
+            self.encoder2 = self.enc2_cls(dim_emb, data)
+
+        def forward(self, batch):
+            batch = self.encoder1(batch)
+            batch = self.encoder2(batch)
+            return batch
+
+    SequentialNodeEncoder.enc1_cls = encoder_classes[0]
+    SequentialNodeEncoder.enc2_cls = encoder_classes[1]
+    return SequentialNodeEncoder
+
+
+for ds_enc_name, ds_enc_cls in ds_encs.items():
+    register_node_encoder(
+        f"{ds_enc_name}+GraphormerBias",
+        sequential_node_encoders([ds_enc_cls, GraphormerEncoder])
     )

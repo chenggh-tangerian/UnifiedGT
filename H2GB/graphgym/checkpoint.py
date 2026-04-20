@@ -26,7 +26,8 @@ def load_ckpt(
         return 0
 
     ckpt = torch.load(path)
-    model.load_state_dict(ckpt[MODEL_STATE])
+    target_model = model.module if hasattr(model, 'module') else model
+    target_model.load_state_dict(ckpt[MODEL_STATE])
     if optimizer is not None and OPTIMIZER_STATE in ckpt:
         optimizer.load_state_dict(ckpt[OPTIMIZER_STATE])
     if scheduler is not None and SCHEDULER_STATE in ckpt:
@@ -43,7 +44,8 @@ def save_ckpt(
 ):
     r"""Saves the model checkpoint at a given epoch."""
     ckpt: Dict[str, Any] = {}
-    ckpt[MODEL_STATE] = model.state_dict()
+    target_model = model.module if hasattr(model, 'module') else model
+    ckpt[MODEL_STATE] = target_model.state_dict()
     if optimizer is not None:
         ckpt[OPTIMIZER_STATE] = optimizer.state_dict()
     if scheduler is not None:

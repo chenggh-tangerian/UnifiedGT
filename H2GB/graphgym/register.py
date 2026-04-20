@@ -1,6 +1,9 @@
+# 插件注册中心
+# 用于把模型相关组件按名字登记起来，方便在别处按字符串配置去查找和实例化。
 import warnings
 from typing import Any, Callable, Dict, Union
 
+# 全局注册表
 act_dict: Dict[str, Any] = {}
 node_encoder_dict: Dict[str, Any] = {}
 edge_encoder_dict: Dict[str, Any] = {}
@@ -20,7 +23,7 @@ train_dict: Dict[str, Any] = {}
 feature_augment_dict: Dict[str, Any] = {}
 metric_dict: Dict[str, Any] = {}
 
-
+# 提供统一注册逻辑 register_base
 def register_base(mapping: Dict[str, Any],
                   key: str,
                   module: Any = None) -> Union[None, Callable]:

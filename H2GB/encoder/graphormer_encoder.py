@@ -1,8 +1,9 @@
 import networkx as nx
 import torch
 import torch.nn.functional as F
-from torch_geometric.graphgym.config import cfg
-from torch_geometric.graphgym.register import register_node_encoder
+from H2GB.graphgym.config import cfg
+from H2GB.graphgym.register import register_node_encoder
+from torch_geometric.data import HeteroData
 from torch_geometric.utils import to_dense_adj, to_networkx
 
 # Permutes from (batch, node, node, head) to (batch, head, node, node)
@@ -11,7 +12,8 @@ BATCH_HEAD_NODE_NODE = (0, 3, 1, 2)
 # Inserts a leading 0 row and a leading 0 column with F.pad
 INSERT_GRAPH_TOKEN = (1, 0, 1, 0)
 
-
+# 预处理函数，计算节点的入度和出度，并根据最短路径长度计算空间类型和边类型编码。
+# 将这些信息添加到数据对象中，以供后续的Graphormer模型使用。
 def graphormer_pre_processing(data, distance):
     """Implementation of Graphormer pre-processing. Computes in- and out-degrees
     for node encodings, as well as spatial types (via shortest-path lengths) and
@@ -232,6 +234,32 @@ class NodeEncoder(torch.nn.Module):
         self.reset_parameters()
 
     def forward(self, data):
+        if isinstance(data, HeteroData):
+            task = cfg.dataset.task_entity if cfg.dataset.task_entity in data.node_types else data.node_types[0]
+            store = data[task]
+            if not hasattr(store, 'in_degrees') or not hasattr(store, 'out_degrees'):
+                raise ValueError(
+                    f"Missing Graphormer degree features on node type '{task}'. "
+                    "Make sure posenc_GraphormerBias is enabled and precomputed."
+                )
+
+            in_degree_encoding = self.in_degree_encoder(store.in_degrees)
+            out_degree_encoding = self.out_degree_encoder(store.out_degrees)
+
+            if hasattr(store, 'x') and store.x.size(1) > 0:
+                store.x = store.x + in_degree_encoding + out_degree_encoding
+            else:
+                store.x = in_degree_encoding + out_degree_encoding
+
+            if self.use_graph_token:
+                raise ValueError(
+                    "graphormer.use_graph_token=True is not supported for HeteroData. "
+                    "Please set graphormer.use_graph_token: False"
+                )
+
+            store.x = self.input_dropout(store.x)
+            return data
+
         in_degree_encoding = self.in_degree_encoder(data.in_degrees)
         out_degree_encoding = self.out_degree_encoder(data.out_degrees)
 
@@ -255,11 +283,12 @@ class NodeEncoder(torch.nn.Module):
 @register_node_encoder("GraphormerBias")
 class GraphormerEncoder(torch.nn.Sequential):
     def __init__(self, dim_emb, *args, **kwargs):
+        num_edge_types = max(int(cfg.dataset.edge_encoder_num_types), 1)
         encoders = [
             BiasEncoder(
                 cfg.graphormer.num_heads,
                 cfg.posenc_GraphormerBias.num_spatial_types,
-                cfg.dataset.edge_encoder_num_types,
+                num_edge_types,
                 cfg.graphormer.use_graph_token
             ),
             NodeEncoder(

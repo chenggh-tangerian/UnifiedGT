@@ -122,6 +122,13 @@ def set_cfg_posenc(cfg):
     cfg.posenc_Hetero_SDPE.num_spatial_types = 0
     cfg.posenc_Hetero_SDPE.dim_pe = 0
 
+    cfg.posenc_GraphormerBias = CN()
+    cfg.posenc_GraphormerBias.enable = False
+    cfg.posenc_GraphormerBias.node_degrees_only = False
+    cfg.posenc_GraphormerBias.num_spatial_types = 16
+    cfg.posenc_GraphormerBias.num_in_degrees = 4096
+    cfg.posenc_GraphormerBias.num_out_degrees = 4096
+
     cfg.posenc_Homo_GNN.pre_layers = 0
     cfg.posenc_Homo_GNN.batch_norm = False
     cfg.posenc_Homo_GNN.layer_norm = False

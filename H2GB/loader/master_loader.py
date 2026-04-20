@@ -367,6 +367,29 @@ def load_dataset_master(format, name, dataset_dir):
                       + f'{elapsed:.2f}'[-3:]
             logging.info(f"Done! Took {timestr}")
 
+        # Compute all enabled PE stats except LapPE (handled above with caching).
+        pe_non_lap = [pe for pe in pe_enabled_list if pe != 'LapPE']
+        if pe_non_lap:
+            start = time.perf_counter()
+            logging.info(f"Precomputing Positional Encoding statistics: "
+                         f"{pe_non_lap} for all graphs...")
+            is_undirected = all(d.is_undirected() for d in dataset[:10])
+            logging.info(f"  ...estimated to be undirected: {is_undirected}")
+            pre_transform_in_memory(
+                dataset,
+                partial(
+                    compute_posenc_stats,
+                    pe_types=pe_non_lap,
+                    is_undirected=is_undirected,
+                    cfg=cfg,
+                ),
+                show_progress=True,
+            )
+            elapsed = time.perf_counter() - start
+            timestr = time.strftime('%H:%M:%S', time.gmtime(elapsed)) \
+                      + f'{elapsed:.2f}'[-3:]
+            logging.info(f"Done! Took {timestr}")
+
         # start = time.perf_counter()
         # logging.info(f"Precomputing Positional Encoding statistics: "
         #              f"{pe_enabled_list} for all graphs...")
@@ -755,6 +778,29 @@ def preformat_OGB_Node(dataset_dir, name):
             data['paper'].train_mask = index_to_mask(train_idx, size=num_nodes)
             data['paper'].val_mask = index_to_mask(valid_idx, size=num_nodes)
             data['paper'].test_mask = index_to_mask(test_idx, size=num_nodes)
+        elif name == 'ogbn-arxiv':
+            dataset = PygNodePropPredDataset(name=name, root=dataset_dir)
+            graph = dataset[0]
+            data = graph
+            data.y = data.y.squeeze().type(torch.int64)
+            data.adj_t = get_sparse_tensor(data.edge_index, num_nodes=data.num_nodes).to_symmetric()
+
+            if not cfg.dataset.rand_split:
+                split_idx = dataset.get_idx_split()
+                train_idx = split_idx['train']
+                valid_idx = split_idx['valid']
+                test_idx = split_idx['test']
+            else:
+                train_size = 0.8
+                valid_size = 0.5
+                labeled_idx = torch.where(data.y != -1)[0]
+                train_idx, temp_idx = train_test_split(labeled_idx, train_size=train_size)
+                valid_idx, test_idx = train_test_split(temp_idx, train_size=valid_size)
+
+            num_nodes = data.num_nodes
+            data.train_mask = index_to_mask(train_idx, size=num_nodes)
+            data.val_mask = index_to_mask(valid_idx, size=num_nodes)
+            data.test_mask = index_to_mask(test_idx, size=num_nodes)
         else:
             raise ValueError(f"Unsupported OGB node dataset for preformat: {name}")
         

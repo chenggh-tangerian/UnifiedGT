@@ -1,16 +1,18 @@
 from typing import Callable
+import os.path as osp
 
 import torch
-from torch_geometric.data import HeteroData
+from torch_geometric.data import HeteroData, InMemoryDataset
 import torch_geometric.transforms as T
-from torch_geometric.datasets import (PPI, Amazon, Coauthor, KarateClub,
+from torch_geometric.datasets import (PPI, Amazon, AmazonProducts, Coauthor, KarateClub,
                                       MNISTSuperpixels, Planetoid, QM7b,
-                                      TUDataset)
+                                      Reddit, TUDataset)
 from torch_geometric.loader import (ClusterLoader, DataLoader,
                                     GraphSAINTEdgeSampler,
                                     GraphSAINTNodeSampler,
                                     GraphSAINTRandomWalkSampler,
-                                    NeighborSampler, RandomNodeSampler)
+                                    NeighborLoader, NeighborSampler,
+                                    RandomNodeSampler)
 from torch_geometric.utils import (index_to_mask, negative_sampling,
                                    to_undirected)
 
@@ -42,6 +44,10 @@ def load_pyg(name, dataset_dir):
 
     """
     dataset_dir = '{}/{}'.format(dataset_dir, name)
+    if name == 'AmazonProducts':
+        dataset = AmazonProducts(root=dataset_dir)
+        return dataset
+
     if name in ['Cora', 'CiteSeer', 'PubMed']:
         dataset = Planetoid(dataset_dir, name)
     elif name[:3] == 'TU_':
@@ -240,7 +246,7 @@ def set_dataset_info(dataset):
             elif y.numel() == y.size(0) and torch.is_floating_point(y):
                 cfg.share.dim_out = torch.unique(y).numel()
             else:
-                cfg.share.dim_out = y.size[-1]
+                cfg.share.dim_out = y.size(-1)
         else:
             if isinstance(dataset.data, HeteroData):
                 task = cfg.dataset.task_entity
@@ -300,9 +306,14 @@ def get_loader(dataset, sampler, batch_size, shuffle=True, split='train'):
                                   num_workers=cfg.num_workers,
                                   pin_memory=True)
     elif sampler == "neighbor":
-        loader_train = NeighborSampler(
-            dataset[0],
-            sizes=cfg.train.neighbor_sizes[:cfg.gnn.layers_mp],
+        data = dataset[0]
+        input_nodes = None
+        if split in ['train', 'val', 'test'] and hasattr(data, f'{split}_mask'):
+            input_nodes = getattr(data, f'{split}_mask')
+        loader_train = NeighborLoader(
+            data,
+            num_neighbors=cfg.train.neighbor_sizes[:cfg.gnn.layers_mp],
+            input_nodes=input_nodes,
             batch_size=batch_size,
             shuffle=shuffle,
             num_workers=cfg.num_workers,
@@ -360,7 +371,7 @@ def create_loader(dataset = None, shuffle = True, returnDataset = False):
 
     """
     if dataset is None:
-        dataset = create_dataset()
+        dataset = create_dataset() # 返回PyG数据集对象，包含了数据和相关信息，如输入维度、输出维度、数据划分等。这个函数会根据配置文件中的数据集名称和格式来加载相应的数据集，并设置全局的数据信息。
     print('Load dataset')
 
     # train loader

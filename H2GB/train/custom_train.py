@@ -1,10 +1,13 @@
 import copy
 import logging
 import time
+from pathlib import Path
 from tqdm import tqdm
-
+import subprocess
+import sys
 import numpy as np
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 from torch_geometric.data import HeteroData, Data
 from torch_geometric.utils import mask_to_index, index_to_mask
@@ -21,6 +24,14 @@ from H2GB.graphgym.utils.comp_budget import params_count
 from H2GB.utils import cfg_to_dict, flatten_dict, make_wandb_name
 from H2GB.utils import (new_optimizer_config, new_scheduler_config)
 from H2GB.timer import runtime_stats_cuda, is_performance_stats_enabled, enable_runtime_stats, disable_runtime_stats
+
+
+def _is_distributed():
+    return dist.is_available() and dist.is_initialized()
+
+
+def _is_main_process():
+    return (not _is_distributed()) or dist.get_rank() == 0
 
 def check_grad(model):
     for name, param in model.named_parameters():
@@ -66,8 +77,9 @@ def check_grad(model):
 #                             dataset_name=cfg.dataset.name)
 #         time_start = time.time()
 
-def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_accumulation):
-    pbar = tqdm(total=len(loader), disable=not cfg.train.tqdm)
+def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_accumulation,
+                log_stats=True):
+    pbar = tqdm(total=len(loader), disable=(not cfg.train.tqdm) or (not log_stats))
     pbar.set_description(f'Train epoch')
 
     model.train()
@@ -92,19 +104,22 @@ def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_ac
         loss, pred_score = compute_loss(pred, true)
         _true = true.detach().to('cpu', non_blocking=True)
         _pred = pred_score.detach().to('cpu', non_blocking=True)
-        logger.update_stats(true=_true,
-                            pred=_pred,
-                            loss=loss.detach().cpu().item(),
-                            lr=scheduler.get_last_lr()[0],
-                            time_used=time.time() - time_start,
-                            params=0,
-                            dataset_name=cfg.dataset.name)
-        pbar.update(1)
+        if log_stats:
+            logger.update_stats(true=_true,
+                                pred=_pred,
+                                loss=loss.detach().cpu().item(),
+                                lr=scheduler.get_last_lr()[0],
+                                time_used=time.time() - time_start,
+                                params=0,
+                                dataset_name=cfg.dataset.name)
+            pbar.update(1)
         return
 
     optimizer.zero_grad()
     it = 0
     time_start = time.time()
+    data_transfer_wall_ms = 0.0
+    measure_transfer_wall = is_performance_stats_enabled() and torch.cuda.is_available()
     # with torch.autograd.set_detect_anomaly(True):
     while True:
         try:
@@ -125,11 +140,17 @@ def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_ac
             runtime_stats_cuda.end_region("sampling")
 
             runtime_stats_cuda.start_region("data_transfer", runtime_stats_cuda.get_last_event())
+            if measure_transfer_wall:
+                torch.cuda.synchronize()
+                transfer_wall_start = time.perf_counter()
             if isinstance(batch, Data) or isinstance(batch, HeteroData):
                 batch.split = 'train'
                 batch.to(torch.device(cfg.device))
             else: # NAGphormer, HINo
                 batch = [x.to(torch.device(cfg.device)) for x in batch]
+            if measure_transfer_wall:
+                torch.cuda.synchronize()
+                data_transfer_wall_ms += (time.perf_counter() - transfer_wall_start) * 1000.0
             runtime_stats_cuda.end_region("data_transfer")
 
             runtime_stats_cuda.start_region("train", runtime_stats_cuda.get_last_event())
@@ -159,15 +180,16 @@ def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_ac
                 optimizer.zero_grad()
             runtime_stats_cuda.end_region("train")
             runtime_stats_cuda.end_region("total", runtime_stats_cuda.get_last_event())
-            cfg.params = params_count(model)
-            logger.update_stats(true=_true,
-                                pred=_pred,
-                                loss=loss.detach().cpu().item(),
-                                lr=scheduler.get_last_lr()[0],
-                                time_used=time.time() - time_start,
-                                params=cfg.params,
-                                dataset_name=cfg.dataset.name)
-            pbar.update(1)
+            if log_stats:
+                cfg.params = params_count(model)
+                logger.update_stats(true=_true,
+                                    pred=_pred,
+                                    loss=loss.detach().cpu().item(),
+                                    lr=scheduler.get_last_lr()[0],
+                                    time_used=time.time() - time_start,
+                                    params=cfg.params,
+                                    dataset_name=cfg.dataset.name)
+                pbar.update(1)
             time_start = time.time()
         except RuntimeError as e:
             if "cannot sample n_sample <= 0 samples" in str(e):
@@ -176,15 +198,19 @@ def train_epoch(cur_epoch, logger, loader, model, optimizer, scheduler, batch_ac
             else:
                 # If it's a different error, re-raise it
                 raise
+
+    runtime_stats_cuda.append_epoch_time_ms("data_transfer_wall", data_transfer_wall_ms)
     
     runtime_stats_cuda.end_epoch()
     runtime_stats_cuda.report_stats(
-        {'total': 'Total', 'data_transfer': 'Data Transfer', 'sampling': 'Sampling + Slicing', 'train': 'Train', \
+        {'total': 'Total', 'data_transfer': 'Data Transfer', 'data_transfer_wall': 'Data Transfer (Wall)', 'sampling': 'Sampling + Slicing', 'train': 'Train', \
          'attention': 'Attention', 'gt-layer': 'GT-Layer', 'forward': 'Forward', 'loss': 'Loss', 'backward': 'Backward'})
 
 
 @torch.no_grad()
-def eval_epoch(logger, loader, model, split='val'):
+def eval_epoch(logger, loader, model, split='val', log_stats=True):
+    if not log_stats:
+        return
     model.eval()
     pbar = tqdm(total=len(loader), disable=not cfg.val.tqdm)
     iterator = iter(loader)
@@ -243,6 +269,8 @@ def custom_train(loggers, loaders, model, optimizer, scheduler):
         scheduler: PyTorch learning rate scheduler
 
     """
+    is_main = _is_main_process()
+
     start_epoch = 0
     if cfg.train.auto_resume:
         start_epoch = load_ckpt(model, optimizer, scheduler,
@@ -252,7 +280,7 @@ def custom_train(loggers, loaders, model, optimizer, scheduler):
     else:
         logging.info('Start from epoch %s', start_epoch)
 
-    if cfg.wandb.use:
+    if cfg.wandb.use and is_main:
         try:
             import wandb
         except:
@@ -269,39 +297,58 @@ def custom_train(loggers, loaders, model, optimizer, scheduler):
     split_names = ['val', 'test']
     full_epoch_times = []
     perf = [[] for _ in range(num_splits)]
+
+    gpu_util_script = Path(__file__).resolve().parents[2] / 'utils' / 'gpu_utilization.py'
+    if gpu_util_script.is_file():
+        subprocess.Popen([sys.executable, str(gpu_util_script)])
+    else:
+        logging.warning("GPU utilization script not found: %s", gpu_util_script)
+
     for cur_epoch in range(start_epoch, cfg.optim.max_epoch):
         start_time = time.perf_counter()
-        # enable_runtime_stats()
+        enable_runtime_stats()
         train_epoch(cur_epoch, loggers[0], loaders[0], model, optimizer, scheduler,
-                    cfg.optim.batch_accumulation)
-        # disable_runtime_stats()
-        perf[0].append(loggers[0].write_epoch(cur_epoch))
+                    cfg.optim.batch_accumulation, log_stats=is_main)
+        disable_runtime_stats()
+        if is_main:
+            perf[0].append(loggers[0].write_epoch(cur_epoch))
 
         if is_eval_epoch(cur_epoch, start_epoch):
-            for i in range(1, num_splits):
-                eval_epoch(loggers[i], loaders[i], model,
-                           split=split_names[i - 1])
-                perf[i].append(loggers[i].write_epoch(cur_epoch))
+            if is_main:
+                for i in range(1, num_splits):
+                    eval_epoch(loggers[i], loaders[i], model,
+                               split=split_names[i - 1], log_stats=True)
+                    perf[i].append(loggers[i].write_epoch(cur_epoch))
+            if _is_distributed():
+                dist.barrier()
         else:
-            for i in range(1, num_splits):
-                perf[i].append(perf[i][-1])
+            if is_main:
+                for i in range(1, num_splits):
+                    perf[i].append(perf[i][-1])
 
-        val_perf = perf[1]
         if cfg.optim.scheduler == 'reduce_on_plateau':
-            scheduler.step(val_perf[-1]['loss'])
+            if _is_distributed():
+                metric = torch.tensor([0.0], device=torch.device(cfg.device))
+                if is_main:
+                    metric[0] = perf[1][-1]['loss']
+                dist.broadcast(metric, src=0)
+                scheduler.step(float(metric[0].item()))
+            else:
+                scheduler.step(perf[1][-1]['loss'])
         else:
             scheduler.step()
         full_epoch_times.append(time.perf_counter() - start_time)
         # Checkpoint with regular frequency (if enabled).
         if cfg.train.enable_ckpt and not cfg.train.ckpt_best \
-                and is_ckpt_epoch(cur_epoch):
+                and is_ckpt_epoch(cur_epoch) and is_main:
             save_ckpt(model, optimizer, scheduler, cur_epoch)
 
-        if cfg.wandb.use:
+        if cfg.wandb.use and is_main:
             run.log(flatten_dict(perf), step=cur_epoch)
 
         # Log current best stats on eval epoch.
-        if is_eval_epoch(cur_epoch, start_epoch):
+        if is_eval_epoch(cur_epoch, start_epoch) and is_main:
+            val_perf = perf[1]
             best_epoch = np.array([vp['loss'] for vp in val_perf]).argmin()
             best_train = best_val = best_test = ""
             if cfg.metric_best != 'auto':
@@ -346,25 +393,27 @@ def custom_train(loggers, loaders, model, optimizer, scheduler):
                 f"val_loss: {perf[1][best_epoch]['loss']:.4f} {best_val}\t"
                 f"test_loss: {perf[2][best_epoch]['loss']:.4f} {best_test}"
             )
-            if hasattr(model, 'trf_layers'):
+            model_ref = model.module if hasattr(model, 'module') else model
+            if hasattr(model_ref, 'trf_layers'):
                 # Log SAN's gamma parameter values if they are trainable.
-                for li, gtl in enumerate(model.trf_layers):
+                for li, gtl in enumerate(model_ref.trf_layers):
                     if torch.is_tensor(gtl.attention.gamma) and \
                             gtl.attention.gamma.requires_grad:
                         logging.info(f"    {gtl.__class__.__name__} {li}: "
                                      f"gamma={gtl.attention.gamma.item()}")
-    logging.info(f"Avg time per epoch: {np.mean(full_epoch_times):.2f}s")
-    logging.info(f"Total train loop time: {np.sum(full_epoch_times) / 3600:.2f}h")
-    for logger in loggers:
-        logger.close()
-    if cfg.train.ckpt_clean:
-        clean_ckpt()
-    # close wandb
-    if cfg.wandb.use:
-        run.finish()
-        run = None
+    if is_main:
+        logging.info(f"Avg time per epoch: {np.mean(full_epoch_times):.2f}s")
+        logging.info(f"Total train loop time: {np.sum(full_epoch_times) / 3600:.2f}h")
+        for logger in loggers:
+            logger.close()
+        if cfg.train.ckpt_clean:
+            clean_ckpt()
+        # close wandb
+        if cfg.wandb.use:
+            run.finish()
+            run = None
 
-    logging.info('Task done, results saved in %s', cfg.run_dir)
+        logging.info('Task done, results saved in %s', cfg.run_dir)
 
 
 @register_train('multi-stage')

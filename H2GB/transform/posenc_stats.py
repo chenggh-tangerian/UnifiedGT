@@ -4,9 +4,12 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from numpy.linalg import eigvals
+from torch_geometric.data import HeteroData
 from torch_geometric.utils import (get_laplacian, to_scipy_sparse_matrix,
                                    to_undirected, to_dense_adj, scatter)
 from torch_geometric.utils.num_nodes import maybe_num_nodes
+
+from H2GB.encoder.graphormer_encoder import graphormer_pre_processing
 
 
 def compute_posenc_stats(data, pe_types, is_undirected, cfg):
@@ -37,17 +40,41 @@ def compute_posenc_stats(data, pe_types, is_undirected, cfg):
             raise ValueError(f"Unexpected PE stats selection {t} in {pe_types}")
 
     # Basic preprocessing of the input graph.
-    if hasattr(data, 'num_nodes'):
-        N = data.num_nodes  # Explicitly given number of nodes, e.g. ogbg-ppa
+    task_entity = None
+    if isinstance(data, HeteroData):
+        task_entity = cfg.dataset.task_entity if cfg.dataset.task_entity in data.node_types else data.node_types[0]
+        N = data[task_entity].num_nodes
+
+        edge_type = None
+        for et in data.edge_types:
+            if et[0] == task_entity and et[2] == task_entity:
+                edge_type = et
+                break
+        if edge_type is None:
+            edge_type = data.edge_types[0]
+
+        edge_store = data[edge_type]
+        if hasattr(edge_store, 'edge_index'):
+            edge_index = edge_store.edge_index
+        elif hasattr(edge_store, 'adj_t'):
+            row, col, _ = edge_store.adj_t.coo()
+            edge_index = torch.stack([row, col], dim=0)
+        else:
+            raise ValueError("GraphormerBias requires edge_index or adj_t on the selected edge type.")
     else:
-        N = data.x.shape[0]  # Number of nodes, including disconnected nodes.
+        if hasattr(data, 'num_nodes'):
+            N = data.num_nodes  # Explicitly given number of nodes, e.g. ogbg-ppa
+        else:
+            N = data.x.shape[0]  # Number of nodes, including disconnected nodes.
+        edge_index = data.edge_index
+
     laplacian_norm_type = cfg.posenc_LapPE.eigen.laplacian_norm.lower()
     if laplacian_norm_type == 'none':
         laplacian_norm_type = None
     if is_undirected:
-        undir_edge_index = data.edge_index
+        undir_edge_index = edge_index
     else:
-        undir_edge_index = to_undirected(data.edge_index)
+        undir_edge_index = to_undirected(edge_index)
 
     # Eigen values and vectors.
     evals, evects = None, None
@@ -92,7 +119,7 @@ def compute_posenc_stats(data, pe_types, is_undirected, cfg):
         if len(kernel_param.times) == 0:
             raise ValueError("List of kernel times required for RWSE")
         rw_landing = get_rw_landing_probs(ksteps=kernel_param.times,
-                                          edge_index=data.edge_index,
+                                          edge_index=edge_index,
                                           num_nodes=N)
         data.pestat_RWSE = rw_landing
 
@@ -135,11 +162,31 @@ def compute_posenc_stats(data, pe_types, is_undirected, cfg):
         elstatic = get_electrostatic_function_encoding(undir_edge_index, N)
         data.pestat_ElstaticSE = elstatic
 
-    # if 'GraphormerBias' in pe_types:
-    #     data = graphormer_pre_processing(
-    #         data,
-    #         cfg.posenc_GraphormerBias.num_spatial_types
-    #     )
+    if 'GraphormerBias' in pe_types:
+        if isinstance(data, HeteroData):
+            if not cfg.posenc_GraphormerBias.node_degrees_only:
+                raise ValueError(
+                    "GraphormerBias on HeteroData currently supports degree-only mode. "
+                    "Please set posenc_GraphormerBias.node_degrees_only: True"
+                )
+
+            ones = torch.ones(edge_index.shape[1], device=edge_index.device)
+            out_degrees = scatter(ones, edge_index[0], dim=0, dim_size=N, reduce='sum').long().cpu()
+            in_degrees = scatter(ones, edge_index[1], dim=0, dim_size=N, reduce='sum').long().cpu()
+            data[task_entity].in_degrees = in_degrees
+            data[task_entity].out_degrees = out_degrees
+        else:
+            if cfg.posenc_GraphormerBias.node_degrees_only:
+                ones = torch.ones(edge_index.shape[1], device=edge_index.device)
+                out_degrees = scatter(ones, edge_index[0], dim=0, dim_size=N, reduce='sum').long().cpu()
+                in_degrees = scatter(ones, edge_index[1], dim=0, dim_size=N, reduce='sum').long().cpu()
+                data.in_degrees = in_degrees
+                data.out_degrees = out_degrees
+            else:
+                data = graphormer_pre_processing(
+                    data,
+                    cfg.posenc_GraphormerBias.num_spatial_types
+                )
 
     return data
 
